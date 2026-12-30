@@ -1,0 +1,83 @@
+<!doctype html><html lang="it"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Notte NBA">
+<link rel="apple-touch-icon" href="icon.png"><title>Notte NBA</title>
+<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;600&family=Barlow+Condensed:wght@700&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#eef1f6;--card:#fff;--ink:#14213d;--mut:#5d6880;--acc:#c2410c;--line:#dde2ec;color-scheme:light}
+@media(prefers-color-scheme:dark){:root{--bg:#0b1428;--card:#17233f;--ink:#f1f4fa;--mut:#a3aec6;--acc:#fb923c;--line:#2b3a5e;color-scheme:dark}}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+body{margin:0 auto;max-width:640px;background:var(--bg);color:var(--ink);font:16px/1.4 Barlow,system-ui,sans-serif;padding:env(safe-area-inset-top) 12px calc(90px + env(safe-area-inset-bottom));overflow-wrap:anywhere}
+h1,h2,.pt{font-family:'Barlow Condensed',system-ui;margin:16px 0 8px}h1{font-size:34px;border-bottom:4px solid var(--acc)}
+.c{background:var(--card);border-radius:12px;padding:12px;margin-bottom:10px}
+.g{cursor:pointer}.g:active,button:active{transform:scale(.98)}
+.r{display:flex;justify-content:space-between;align-items:center;gap:8px;min-height:40px}
+.t{display:flex;align-items:center;gap:10px;font-weight:600}img{width:30px;height:30px;object-fit:contain}
+.pt{font-size:32px;margin:0;font-variant-numeric:tabular-nums;overflow-wrap:normal}.lose{opacity:.5}.live{color:var(--acc);font-weight:600}
+small{color:var(--mut)}a,.l{color:var(--acc);cursor:pointer}
+button{font:inherit;background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:10px;min-height:44px;padding:8px 14px;touch-action:manipulation}
+nav{position:fixed;left:0;right:0;bottom:0;display:flex;background:var(--card);border-top:1px solid var(--line);padding:4px 4px calc(4px + env(safe-area-inset-bottom))}
+nav button{flex:1;border:0;font-size:13px;padding:8px 0;border-top:3px solid transparent;border-radius:0}nav .on{color:var(--acc);font-weight:600;border-top-color:var(--acc)}
+.s{overflow-x:auto;overflow-wrap:normal}table{border-collapse:collapse;font-size:14px;white-space:nowrap;width:100%;font-variant-numeric:tabular-nums}td,th{padding:8px;text-align:right;border-bottom:1px solid var(--line)}
+td:first-child,th:first-child{text-align:left;position:sticky;left:0;background:var(--card)}td img{width:20px;height:20px;vertical-align:middle}
+</style></head><body><h1>Notte NBA</h1><main id="m"></main><nav id="n"></nav>
+<script>
+const API='https://site.api.espn.com/apis/site/v2/sports/basketball/nba/';
+const $=s=>document.querySelector(s);
+const e=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const load=(k,d)=>{try{return JSON.parse(localStorage[k])??d}catch{return d}};
+const save=(k,v)=>{try{localStorage[k]=JSON.stringify(v)}catch{}};
+let fav=load('fav',[]),spoil=load('spoil',false),tab='Partite',day=new Date(Date.now()-12*36e5),view=0,timer;
+const j=async u=>{const r=await fetch(u.startsWith('http')?u:API+u);if(!r.ok)throw r.status;return r.json()};
+const ymd=d=>new Intl.DateTimeFormat('en-CA',{timeZone:'America/New_York'}).format(d).replaceAll('-','');
+const when=d=>new Date(d).toLocaleString('it-IT',{weekday:'short',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'});
+const table=(head,rows)=>`<div class="c s"><table><tr>${head.map(h=>`<th>${e(h)}</th>`).join('')}</tr>${rows.map(r=>`<tr>${r.map((v,i)=>`<td>${i?e(v):v}</td>`).join('')}</tr>`).join('')}</table></div>`;
+const player=a=>`<span class="l" data-n="${e(a.displayName)}" onclick="open_(athlete,'${e(a.id)}',this.dataset.n)">${e(a.displayName)}</span>`;
+const logo=t=>{const u=t.logo||t.logos?.[0]?.href;return u?`<img src="${e(u)}" alt="" onerror="this.remove()">`:''};
+const back='<button onclick="goBack()">Indietro</button>';
+let stack=[];
+function open_(fn,...a){stack.push({fn:current,y:scrollY});go(()=>fn(...a))}
+function goBack(){const p=stack.pop();p?go(p.fn,{y:p.y}):show(tab)}
+
+let current;
+async function go(fn,{quiet,y=0}={}){const v=++view;clearTimeout(timer);current=fn;
+ if(!quiet){$('#m').innerHTML='<p>Carico…</p>';scrollTo(0,0)}
+ try{const h=await fn();if(v!=view)return;const keep=scrollY;$('#m').innerHTML=h;scrollTo(0,quiet?keep:y)}
+ catch{if(v!=view)return;if(quiet)timer=setTimeout(()=>go(fn,{quiet:true}),30000);else $('#m').innerHTML=back+'<p>Dati non disponibili. Controlla la connessione.</p><button onclick="go(current)">Riprova</button>'}}
+
+const pages={
+async Partite(){
+ const d=await j('scoreboard?dates='+ymd(day));
+ const isFav=g=>g.competitions[0].competitors.some(c=>fav.includes(c.team.abbreviation));
+ d.events.sort((a,b)=>isFav(b)-isFav(a));
+ if(d.events.some(g=>g.status.type.state=='in'))timer=setTimeout(()=>go(pages.Partite,{quiet:true}),30000);
+ return `<div class="r"><button onclick="move(-1)">Prima</button><b>${day.toLocaleDateString('it-IT',{timeZone:'America/New_York',day:'numeric',month:'long'})} (USA)</b><button onclick="move(1)">Dopo</button></div>
+ <p><button onclick="spoil=!spoil;save('spoil',spoil);go(pages.Partite)">Anti-spoiler: ${spoil?'attivo':'spento'}</button></p>`+
+(d.events.map(g=>{const st=g.status.type.state,cs=g.competitions[0].competitors;
+ return `<div class="c g" onclick="open_(game,'${e(g.id)}')"><small class="${st=='in'?'live':''}">${st=='pre'?when(g.date):e(g.status.type.shortDetail)}</small>${cs.map(c=>`<div class="r ${!spoil&&st=='post'&&!c.winner?'lose':''}"><span class="t">${logo(c.team)}${fav.includes(c.team.abbreviation)?'★ ':''}${e(c.team.displayName)}</span><span class="pt">${spoil||st=='pre'?'–':e(c.score)}</span></div>`).join('')}</div>`}).join('')||'<p>Nessuna partita in questa data.</p>')},
+async Squadre(){
+ const d=await j('https://site.api.espn.com/apis/v2/sports/basketball/nba/standings');
+ return '<p><small>Tocca la stella per seguire una squadra, il nome per la rosa.</small></p>'+d.children.map(c=>{
+  const s=(x,n)=>x.stats.find(y=>y.name==n)?.displayValue??'';
+  return `<h2>${e(c.name)}</h2>`+table(['Squadra','V','P','%','Serie'],[...c.standings.entries].sort((a,b)=>s(b,'winPercent')-s(a,'winPercent')).map(x=>[
+  `<span class="l" style="display:inline-block;padding:4px 8px;font-size:18px" onclick="star('${e(x.team.abbreviation)}')">${fav.includes(x.team.abbreviation)?'★':'☆'}</span> <span class="l" onclick="open_(roster,'${e(x.team.id)}')">${logo(x.team)} ${e(x.team.shortDisplayName)}</span>`,s(x,'wins'),s(x,'losses'),s(x,'winPercent'),s(x,'streak')]))}).join('')},
+async Infortuni(){const d=await j('injuries');
+ return d.injuries.map(t=>`<h2>${e(t.displayName)}</h2>`+t.injuries.map(i=>`<div class="c"><b>${e(i.athlete.displayName)}</b>: ${e(i.status)}<br><small>${e(i.shortComment)}</small></div>`).join('')).join('')},
+async Mercato(){const [a,b]=await Promise.allSettled([j('transactions'),j('news?limit=20')]);if(!a.value&&!b.value)throw 0;const t=a.value||{},n=b.value||{};
+ return '<h2>Movimenti ufficiali</h2>'+(t.transactions||[]).map(x=>`<div class="c"><small>${when(x.date)}, ${e(x.team?.displayName)}</small><br>${e(x.description)}</div>`).join('')+
+ '<h2>Notizie</h2>'+(n.articles||[]).map(a=>`<div class="c"><a href="${e(a.links?.web?.href)}" target="_blank">${e(a.headline)}</a></div>`).join('')+
+ '<h2>Approfondisci</h2><div class="c"><a href="https://www.spotrac.com/nba/">Spotrac</a>, <a href="https://www.statmuse.com/nba">StatMuse</a>, <a href="https://basketball.realgm.com/">RealGM</a>, <a href="https://www.nba.com/">NBA.com</a></div>'}
+};
+async function game(id){const d=await j('summary?event='+id);
+ return back+((d.boxscore.players||[]).map(t=>{const s=t.statistics[0];
+ return `<h2>${e(t.team.displayName)}</h2>`+table(['Giocatore',...s.names],s.athletes.map(a=>[player(a.athlete),...s.names.map((_,i)=>a.stats[i]??'–')]))}).join('')||'<p>Il tabellino compare a partita iniziata.</p>')}
+async function roster(id){const d=await j(`teams/${id}/roster`);
+ return `${back}<h2>${e(d.team?.displayName)}</h2>`+d.athletes.map(a=>`<div class="c r">${player(a)}<small>${e(a.position?.abbreviation)}</small></div>`).join('')}
+async function athlete(id,name){const d=await j(`https://site.web.api.espn.com/apis/common/v3/sports/basketball/nba/athletes/${id}/overview`);const s=d.statistics;
+ return `${back}<h2>${e(name)}</h2>`+(s?.splits?table(['Periodo',...s.labels],s.splits.map(x=>[e(x.displayName),...x.stats])):'<p>Nessuna statistica disponibile.</p>')}
+function move(n){day=new Date(+day+n*864e5);go(pages.Partite)}
+function star(a){fav=fav.includes(a)?fav.filter(x=>x!=a):[...fav,a];save('fav',fav);go(pages.Squadre,{quiet:true})}
+function show(t){tab=t;stack=[];$('#n').innerHTML=Object.keys(pages).map(k=>`<button class="${k==t?'on':''}" onclick="show('${k}')">${k}</button>`).join('');go(pages[t])}
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&current)go(current,{quiet:true,y:scrollY})});
+show(tab);
+</script></body></html>
